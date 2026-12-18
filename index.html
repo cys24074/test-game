@@ -1,5 +1,1918 @@
-<html>
-    <body>
-        null
-    </body>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>禁毒卫士塔防</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
+
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.92);
+            --accent-green: #10b981;
+            --accent-blue: #38bdf8;
+            --accent-red: #f43f5e;
+            --accent-amber: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 拟物与霓虹质感按钮 */
+        .game-btn {
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 6px 12px rgba(0, 0, 0, 0.25);
+        }
+        .game-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.08);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+        }
+        .game-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* 塔防卡片选中高亮 */
+        .tower-card {
+            transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid rgba(148, 163, 184, 0.2);
+        }
+        .tower-card:hover {
+            border-color: rgba(56, 189, 248, 0.7);
+            transform: translateY(-2px);
+        }
+        .tower-card.selected {
+            border-color: #10b981;
+            background: rgba(16, 185, 129, 0.16);
+            box-shadow: 0 0 16px rgba(16, 185, 129, 0.35);
+        }
+
+        #canvas-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 10;
+            max-width: 960px;
+            background: #132238;
+            border-radius: 1rem;
+            overflow: hidden;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(56, 189, 248, 0.25);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen p-2 sm:p-4">
+
+    <!-- 顶部状态栏 HUD -->
+    <header class="w-full max-w-[1320px] mx-auto mb-3 bg-slate-800/90 backdrop-blur border border-slate-700/80 rounded-2xl p-2.5 sm:px-4 sm:py-3 shadow-xl flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/50 text-lg sm:text-xl">
+                🛡️
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-black tracking-wide bg-gradient-to-r from-emerald-300 to-sky-300 bg-clip-text text-transparent leading-tight">
+                    禁毒卫士塔防
+                </h1>
+                <p class="text-[11px] text-slate-400 hidden sm:block">珍爱生命 · 远离毒品 · 1 HP = 10g</p>
+            </div>
+        </div>
+
+        <!-- 核心数值指标 -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-rose-500/30 px-2.5 py-1.5 rounded-xl">
+                <span class="text-rose-400">❤️ 守护值</span>
+                <span id="hud-lives" class="text-white tabular-nums">300 HP</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-amber-500/30 px-2.5 py-1.5 rounded-xl">
+                <span class="text-amber-400">💰 经费</span>
+                <span id="hud-money" class="text-white tabular-nums">120</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-red-500/60 px-2.5 py-1.5 rounded-xl">
+                <span class="text-red-500 font-black">Round</span>
+                <span id="hud-wave" class="text-red-500 font-black tabular-nums">0</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl" title="累计拦截销毁毒品总量">
+                <span class="text-emerald-400">🔥 已销毁</span>
+                <span id="hud-destroyed" class="text-emerald-300 tabular-nums">0g</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-900/80 border border-orange-500/40 px-2.5 py-1.5 rounded-xl" title="累计触发爆头次数">
+                <span class="text-orange-400">🎯 爆头</span>
+                <span id="hud-headshots" class="text-orange-300 tabular-nums">0</span>
+            </div>
+        </div>
+
+        <!-- 功能按钮 -->
+        <div class="flex items-center gap-1.5">
+            <button id="btn-autowave" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-300 border border-slate-600">
+                自动开波: 关
+            </button>
+            <button id="btn-speed" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-sky-300 border border-slate-600">
+                1x 倍速
+            </button>
+            <button id="btn-pause" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-amber-300 border border-slate-600">
+                暂停
+            </button>
+            <button id="btn-sound" class="game-btn px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-emerald-300 border border-slate-600">
+                🔊 音效
+            </button>
+            <button id="btn-help" class="game-btn px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white border border-sky-400/40">
+                说明
+            </button>
+        </div>
+    </header>
+
+    <!-- 主游戏区 -->
+    <main class="w-full max-w-[1320px] mx-auto flex-1 flex flex-col lg:flex-row gap-3 items-start justify-center">
+        <!-- 左侧地图画布区域 -->
+        <div class="w-full lg:flex-1 flex flex-col items-center">
+            <!-- 地图切换与波次提示 -->
+            <div class="w-full max-w-[960px] mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400 font-medium">选择防线地图：</span>
+                    <button id="map-btn-0" class="game-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white border border-emerald-400/40">
+                        地图一：双岔道防线
+                    </button>
+                    <button id="map-btn-1" class="game-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-200 border border-slate-600">
+                        地图二：三岔环岛
+                    </button>
+                </div>
+                <div id="wave-banner" class="text-xs font-bold px-3 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-sky-300">
+                    准备就绪：点击右侧防御塔部署在草地空位
+                </div>
+            </div>
+
+            <!-- Canvas 容器 -->
+            <div id="canvas-wrapper">
+                <canvas id="gameCanvas"></canvas>
+
+                <!-- 暂停遮罩 -->
+                <div id="pause-overlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center z-20">
+                    <div class="bg-slate-800 border border-slate-600 rounded-2xl p-6 text-center shadow-2xl">
+                        <div class="text-4xl mb-2">⏸️</div>
+                        <h2 class="text-xl font-black text-white mb-1">游戏已暂停</h2>
+                        <p class="text-sm text-slate-400 mb-4">守护家园需要冷静的战略部署</p>
+                        <button id="btn-resume-overlay" class="game-btn px-6 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black">
+                            继续战斗
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部快速操作/图例提示 -->
+            <div class="w-full max-w-[960px] mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-400 bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/50">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span><strong class="text-rose-400">● 污染源</strong> 毒品出发点</span>
+                    <span><strong class="text-amber-400">◆ 分流岔口</strong> 交替分流</span>
+                    <span><strong class="text-emerald-400">🛡️ 健康家园</strong> 防守终点</span>
+                </div>
+                <div>核心换算：<span class="text-amber-300 font-bold">1 HP = 10g 毒品质量</span>（实时显示在怪物上方）</div>
+            </div>
+        </div>
+
+        <!-- 右侧/底部控制面板 -->
+        <aside class="w-full lg:w-[320px] flex flex-col gap-3">
+            <!-- 开始下一Round主按钮 -->
+            <button id="btn-start-wave" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-sm sm:text-base tracking-wide border border-emerald-300/60 flex items-center justify-center gap-2">
+                <span>🚀</span>
+                <span id="btn-start-wave-text">开始 Round 1 拦截</span>
+            </button>
+
+            <!-- 选中已建造塔的升级/拆除面板 -->
+            <div id="selected-tower-panel" class="hidden bg-slate-800/95 border border-sky-500/50 rounded-2xl p-3.5 shadow-xl">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                        <span id="sel-icon" class="text-2xl">📢</span>
+                        <div>
+                            <h3 id="sel-name" class="text-sm font-black text-white">科普宣讲塔</h3>
+                            <p id="sel-level" class="text-xs text-sky-400 font-bold">等级 I (无限升级)</p>
+                        </div>
+                    </div>
+                    <button id="sel-close" class="text-slate-400 hover:text-white text-sm px-2 py-1">✕</button>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-900/70 rounded-xl p-2 mb-3">
+                    <div>伤害：<span id="sel-dmg" class="text-emerald-300 font-bold">22g</span></div>
+                    <div>射程：<span id="sel-range" class="text-sky-300 font-bold">145</span></div>
+                    <div>攻速：<span id="sel-rate" class="text-amber-300 font-bold">1.4/s</span></div>
+                    <div>累计拦截：<span id="sel-kills" class="text-rose-300 font-bold">0g</span></div>
+                    <div>爆头率：<span id="sel-crit-chance" class="text-orange-300 font-bold">15%</span></div>
+                    <div>爆头倍率：<span id="sel-crit-mult" class="text-red-400 font-bold">2.0x</span></div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="btn-upgrade" class="game-btn flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">
+                        升级 (<span id="sel-upgrade-cost">60</span>)
+                    </button>
+                    <button id="btn-sell" class="game-btn px-3 py-2 rounded-xl bg-rose-600/90 text-white font-bold text-xs">
+                        拆除 (+<span id="sel-sell-val">40</span>)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 造塔选择面板 -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3 shadow-xl">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-xs sm:text-sm font-black text-slate-200 tracking-wide">🏗️ 部署禁毒防御塔 (10座)</h2>
+                    <button id="btn-cancel-build" class="text-[11px] text-slate-400 hover:text-white hidden">取消选择</button>
+                </div>
+                <div id="tower-list" class="grid grid-cols-2 lg:grid-cols-1 gap-1.5 max-h-[360px] overflow-y-auto pr-0.5">
+                    <!-- JS 动态渲染 10 种防御塔 -->
+                </div>
+            </div>
+
+            <!-- 毒品怪物图鉴速览 -->
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3 shadow-xl">
+                <h2 class="text-xs font-black text-slate-300 mb-2">⚠️ 警惕全种类毒品 (23种 · 1 HP = 10g)</h2>
+                <div class="grid grid-cols-2 gap-1 text-[10px] max-h-[210px] overflow-y-auto pr-0.5">
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500 inline-block shrink-0"></span><span class="text-slate-300 truncate">大麻包 80g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">罂粟果 100g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-pink-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">摇头丸 100g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">冰毒晶体 120g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-lime-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">小树枝 130g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-fuchsia-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">LSD邮票 140g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">麻古 150g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">笑气罐 160g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-purple-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">依托咪酯 180g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">依托米指 190g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-yellow-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">开心水 200g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">GHB神仙水 220g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-200 inline-block shrink-0"></span><span class="text-slate-300 truncate">K粉袋 240g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-orange-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">安非他命 260g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-300 inline-block shrink-0"></span><span class="text-slate-300 truncate">替来他明 300g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-200 inline-block shrink-0"></span><span class="text-slate-300 truncate">吗啡针剂 340g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-600 inline-block shrink-0"></span><span class="text-slate-300 truncate">浴盐 380g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-600 inline-block shrink-0"></span><span class="text-slate-300 truncate">海洛因块 420g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-neutral-100 inline-block shrink-0"></span><span class="text-slate-300 truncate">可卡因砖 500g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-teal-400 inline-block shrink-0"></span><span class="text-slate-300 truncate">芬太尼瓶 600g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-900 inline-block shrink-0"></span><span class="text-slate-300 truncate">鸦片(坦克) 900g</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block shrink-0"></span><span class="text-slate-300 truncate">毒奶茶Boss 1.5kg</span></div>
+                    <div class="bg-slate-900/60 rounded-lg px-1.5 py-1 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-600 inline-block shrink-0"></span><span class="text-slate-300 truncate">卡芬太尼Boss 2.2kg</span></div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 游戏说明弹窗 -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-600 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-black text-emerald-300 flex items-center gap-2">
+                    🛡️ 《禁毒卫士塔防》玩法说明
+                </h2>
+                <button id="help-close" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <div class="bg-slate-900/70 rounded-xl p-3 border border-emerald-500/30">
+                    <p class="font-bold text-emerald-300 mb-1">⚖️ 核心规则：1 HP = 10g 毒品质量</p>
+                    <p>取消血量条，怪物头顶直接以<strong>绿→黄→红渐变数字</strong>显示剩余克重（统一以 <code>g</code> 显示）。突破防线进入健康家园时，<strong>每剩余 10g 质量对家园造成 1 HP 伤害</strong>（家园初始 300 HP）。</p>
+                </div>
+                <div class="bg-slate-900/70 rounded-xl p-3 border border-red-500/30">
+                    <p class="font-bold text-red-400 mb-1">♾️ 无限 Round 与无限升级</p>
+                    <p><strong>Round 永远递增</strong>，每 5 个 Round 出现强力毒奶茶 Boss。所有 8 座防御塔均可<strong>无限升级</strong>，等级以罗马数字（<code>I, II, III, IV, V...</code>）显示在塔身正下方！</p>
+                </div>
+                <div class="bg-slate-900/70 rounded-xl p-3 border border-orange-500/30">
+                    <p class="font-bold text-orange-300 mb-1">🎯 爆头暴击与扣血显示</p>
+                    <p>受击时飘出<strong>无减号的红色克重数字</strong>（例如直接显示红色 <code>20g</code>）。每座塔均有独立爆头概率与倍率，触发时显示 <code>爆头 60g</code> 与星爆准星特效！</p>
+                </div>
+            </div>
+            <button id="help-ok" class="game-btn mt-4 w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">
+                我知道了，开始守护！
+            </button>
+        </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border-2 border-rose-500/60 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div id="res-emoji" class="text-5xl mb-2">💔</div>
+            <h2 id="res-title" class="text-2xl font-black text-rose-400 mb-1">防线失守</h2>
+            <p id="res-subtitle" class="text-xs text-slate-300 mb-4">无尽 Round 中你的防线坚守到了最后！</p>
+
+            <div class="bg-slate-900/80 rounded-xl p-4 space-y-2 text-sm mb-5 border border-slate-700">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">抵达最高 Round：</span>
+                    <span id="res-round" class="font-black text-red-500">Round 1</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">累计销毁毒品：</span>
+                    <span id="res-destroyed" class="font-black text-emerald-300">0g</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">累计爆头次数：</span>
+                    <span id="res-headshots" class="font-black text-orange-300">0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">防线评级：</span>
+                    <span id="res-grade" class="font-black text-amber-300">SSS 金盾卫士</span>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button id="btn-replay" class="game-btn flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">
+                    🔄 再玩一次
+                </button>
+                <button id="btn-switch-map-res" class="game-btn flex-1 py-2.5 rounded-xl bg-sky-600 text-white font-bold text-sm">
+                    🗺️ 换张地图
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        'use strict';
+
+        // 核心逻辑画布尺寸与质量换算常量 (1 HP = 10g)
+        const LOGICAL_W = 960;
+        const LOGICAL_H = 600;
+        const GRAMS_PER_HP = 10;
+
+        // 统一质量换算显示：<1000g 显示 g，>=1000g 显示 kg，>=1000kg 显示 ton（取最接近的 0.1）
+        function formatGrams(g) {
+            const val = Math.max(0, g);
+            if (val >= 1000000) {
+                return `${(Math.round((val / 1000000) * 10) / 10).toFixed(1)}ton`;
+            }
+            if (val >= 1000) {
+                return `${(Math.round((val / 1000) * 10) / 10).toFixed(1)}kg`;
+            }
+            return `${Math.round(val)}g`;
+        }
+
+        // 数字血量颜色渐变：1.0 鲜绿(34,197,94) -> 0.5 黄橙(250,204,21) -> 0.0 鲜红(239,68,68)
+        function getHpGradientColor(ratio) {
+            const r = Math.max(0, Math.min(1, ratio));
+            let red, green, blue;
+            if (r >= 0.5) {
+                const t = (r - 0.5) * 2; // 0(黄) -> 1(绿)
+                red = Math.round(250 + (34 - 250) * t);
+                green = Math.round(204 + (197 - 204) * t);
+                blue = Math.round(21 + (94 - 21) * t);
+            } else {
+                const t = r * 2; // 0(红) -> 1(黄)
+                red = Math.round(239 + (250 - 239) * t);
+                green = Math.round(68 + (204 - 68) * t);
+                blue = Math.round(68 + (21 - 68) * t);
+            }
+            return `rgb(${red}, ${green}, ${blue})`;
+        }
+
+        // 标准罗马数字转换（支持任意正整数无限升级）
+        function toRoman(num) {
+            const val = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+            const syms = ['M', 'CM', 'D', 'CD', 'C', 'XC', 'L', 'XL', 'X', 'IX', 'V', 'IV', 'I'];
+            let n = Math.max(1, Math.floor(num));
+            let res = '';
+            for (let i = 0; i < val.length; i++) {
+                while (n >= val[i]) {
+                    res += syms[i];
+                    n -= val[i];
+                }
+            }
+            return res;
+        }
+
+        // ============================================================
+        // 2. 简易合成音效系统 (Web Audio API)
+        // ============================================================
+        const SoundFX = {
+            ctx: null,
+            enabled: true,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+            play(type) {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                if (type === 'shoot') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(220, now + 0.08);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.08);
+                } else if (type === 'cannon') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(50, now + 0.16);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    osc.start(now); osc.stop(now + 0.16);
+                } else if (type === 'laser') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, now);
+                    osc.frequency.exponentialRampToValueAtTime(340, now + 0.1);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'emp') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(90, now + 0.22);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now); osc.stop(now + 0.22);
+                } else if (type === 'headshot') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(960, now);
+                    osc.frequency.exponentialRampToValueAtTime(1400, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.start(now); osc.stop(now + 0.12);
+                } else if (type === 'kill') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(720, now + 0.09);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'build') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.1);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.start(now); osc.stop(now + 0.12);
+                } else if (type === 'hurt') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(140, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now); osc.stop(now + 0.22);
+                }
+            }
+        };
+
+        // ============================================================
+        // 3. 两张带岔路分流的防线地图定义
+        // ============================================================
+        const MAPS = [
+            {
+                name: '双岔道防线',
+                roadWidth: 44,
+                spawn: { x: 60, y: 300 },
+                goal: { x: 900, y: 300 },
+                forks: [{ x: 240, y: 300 }],
+                decor: [
+                    { type: 'plaza', x: 480, y: 300 },
+                    { type: 'tree', x: 160, y: 120 },
+                    { type: 'tree', x: 160, y: 480 },
+                    { type: 'tree', x: 780, y: 130 },
+                    { type: 'tree', x: 780, y: 470 }
+                ],
+                paths: [
+                    [
+                        { x: 60, y: 300 }, { x: 240, y: 300 },
+                        { x: 320, y: 140 }, { x: 640, y: 140 },
+                        { x: 740, y: 300 }, { x: 900, y: 300 }
+                    ],
+                    [
+                        { x: 60, y: 300 }, { x: 240, y: 300 },
+                        { x: 320, y: 460 }, { x: 640, y: 460 },
+                        { x: 740, y: 300 }, { x: 900, y: 300 }
+                    ]
+                ]
+            },
+            {
+                name: '三岔环岛',
+                roadWidth: 40,
+                spawn: { x: 60, y: 300 },
+                goal: { x: 900, y: 300 },
+                forks: [{ x: 210, y: 300 }],
+                decor: [
+                    { type: 'tree', x: 480, y: 185 },
+                    { type: 'tree', x: 480, y: 415 },
+                    { type: 'tree', x: 820, y: 110 },
+                    { type: 'tree', x: 820, y: 490 }
+                ],
+                paths: [
+                    [
+                        { x: 60, y: 300 }, { x: 210, y: 300 },
+                        { x: 300, y: 100 }, { x: 660, y: 100 },
+                        { x: 760, y: 300 }, { x: 900, y: 300 }
+                    ],
+                    [
+                        { x: 60, y: 300 }, { x: 210, y: 300 },
+                        { x: 760, y: 300 }, { x: 900, y: 300 }
+                    ],
+                    [
+                        { x: 60, y: 300 }, { x: 210, y: 300 },
+                        { x: 300, y: 500 }, { x: 660, y: 500 },
+                        { x: 760, y: 300 }, { x: 900, y: 300 }
+                    ]
+                ]
+            }
+        ];
+
+        // ============================================================
+        // 4. 10 座特色禁毒防御塔定义
+        // ============================================================
+        const TOWER_DEFS = {
+            speaker: {
+                id: 'speaker', name: '科普宣讲塔', icon: '📢', cost: 60,
+                range: 145, damage: 2.2, rate: 1.4, color: '#38bdf8',
+                critChance: 0.15, critMult: 2.0,
+                desc: '基础单体音波，均衡防线'
+            },
+            dog: {
+                id: 'dog', name: '缉毒犬哨站', icon: '🐕', cost: 100,
+                range: 130, damage: 3.4, rate: 1.8, color: '#fbbf24',
+                critChance: 0.22, critMult: 2.2, bonusFast: 1.6,
+                desc: '克制高速毒品，爆头率高'
+            },
+            counsel: {
+                id: 'counsel', name: '心理辅导站', icon: '💚', cost: 130,
+                range: 135, damage: 1.4, rate: 1.0, color: '#a78bfa',
+                critChance: 0.08, critMult: 1.8, slowFactor: 0.55,
+                desc: '光环群体减速 + 持续净化'
+            },
+            cannon: {
+                id: 'cannon', name: '执法拦截炮', icon: '🚨', cost: 175,
+                range: 170, damage: 6.5, rate: 0.85, color: '#f43f5e',
+                critChance: 0.18, critMult: 2.2, splash: 65,
+                desc: '重型范围溅射，清群利器'
+            },
+            barracks: {
+                id: 'barracks', name: '特警驻防营', icon: '👮', cost: 260,
+                range: 120, damage: 5.0, rate: 0.24, color: '#3b82f6',
+                critChance: 0.15, critMult: 2.0, baseHits: 3, soldierSpeed: 56,
+                desc: '召唤特警逆行迎击(可抗3次)'
+            },
+            laser: {
+                id: 'laser', name: '销毁激光塔', icon: '🔥', cost: 320,
+                range: 195, damage: 11.0, rate: 1.25, color: '#10b981',
+                critChance: 0.25, critMult: 2.5,
+                desc: '瞬发高能激光，精准销毁'
+            },
+            drone: {
+                id: 'drone', name: '巡防无人机', icon: '🛸', cost: 380,
+                range: 205, damage: 5.2, rate: 1.5, color: '#22d3ee',
+                critChance: 0.20, critMult: 2.0, multiTarget: 3,
+                desc: '同时锁定 3 个目标齐射'
+            },
+            xray: {
+                id: 'xray', name: '海关X光塔', icon: '📡', cost: 450,
+                range: 230, damage: 16.0, rate: 1.1, color: '#818cf8',
+                critChance: 0.28, critMult: 2.6,
+                desc: '超远穿透射线，专打重甲'
+            },
+            emp: {
+                id: 'emp', name: '电磁脉冲塔', icon: '⚡', cost: 520,
+                range: 155, damage: 8.0, rate: 0.5, color: '#fb923c',
+                critChance: 0.12, critMult: 2.0, stunTime: 0.9,
+                desc: '全圈范围眩晕 + 电磁破防'
+            },
+            linzexu: {
+                id: 'linzexu', name: '林则徐·销烟', icon: '📜', cost: 680,
+                range: 260, damage: 0, rate: 0.1, color: '#ef4444',
+                critChance: 0, critMult: 1.0, maxLevel: 6,
+                desc: '虎门销烟：伤害为怪物血量/2，10s一次(限升5次)'
+            }
+        };
+
+        // ============================================================
+        // 5. 全种类毒品怪物定义 (23种 · 1 HP = 10g)
+        // ============================================================
+        const ENEMY_DEFS = {
+            cannabis:    { name: '大麻包',       hp: 8,   speed: 52, reward: 12, radius: 13, color: '#22c55e' },
+            poppy:       { name: '罂粟果',       hp: 10,  speed: 48, reward: 14, radius: 13, color: '#f87171' },
+            ecstasy:     { name: '摇头丸',       hp: 10,  speed: 62, reward: 15, radius: 12, color: '#f472b6', isFast: true },
+            ice:         { name: '冰毒晶体',     hp: 12,  speed: 68, reward: 16, radius: 13, color: '#67e8f9', isFast: true },
+            spice:       { name: '小树枝',       hp: 13,  speed: 64, reward: 18, radius: 12, color: '#a3e635', isFast: true },
+            lsd:         { name: 'LSD邮票',      hp: 14,  speed: 58, reward: 18, radius: 12, color: '#e879f9' },
+            magu:        { name: '麻古',         hp: 15,  speed: 60, reward: 20, radius: 12, color: '#fb7185', isFast: true },
+            nitrous:     { name: '笑气罐',       hp: 16,  speed: 50, reward: 20, radius: 13, color: '#7dd3fc' },
+            etomidate:   { name: '依托咪酯',     hp: 18,  speed: 66, reward: 22, radius: 13, color: '#c084fc', isFast: true },
+            etomidate2:  { name: '依托米指',     hp: 19,  speed: 70, reward: 24, radius: 13, color: '#a78bfa', isFast: true },
+            happywater:  { name: '开心水',       hp: 20,  speed: 54, reward: 24, radius: 13, color: '#fde047' },
+            ghb:         { name: 'GHB神仙水',    hp: 22,  speed: 52, reward: 26, radius: 13, color: '#93c5fd' },
+            ketamine:    { name: 'K粉袋',        hp: 24,  speed: 50, reward: 28, radius: 14, color: '#e2e8f0' },
+            amphetamine: { name: '安非他命',     hp: 26,  speed: 62, reward: 30, radius: 13, color: '#fdba74', isFast: true },
+            tiletamine:  { name: '替来他明',     hp: 30,  speed: 48, reward: 32, radius: 14, color: '#a5b4fc' },
+            morphine:    { name: '吗啡针剂',     hp: 34,  speed: 46, reward: 36, radius: 14, color: '#a7f3d0' },
+            bathsalts:   { name: '浴盐',         hp: 38,  speed: 60, reward: 40, radius: 14, color: '#0891b2', isFast: true },
+            heroin:      { name: '海洛因块',     hp: 42,  speed: 40, reward: 45, radius: 15, color: '#d97706' },
+            cocaine:     { name: '可卡因砖',     hp: 50,  speed: 44, reward: 52, radius: 15, color: '#f5f5f5' },
+            fentanyl:    { name: '芬太尼瓶',     hp: 60,  speed: 38, reward: 60, radius: 16, color: '#2dd4bf' },
+            opium:       { name: '鸦片(坦克)',   hp: 90,  speed: 32, reward: 85, radius: 18, color: '#78350f' },
+            boss:        { name: '毒奶茶Boss',   hp: 150, speed: 30, reward: 150, radius: 22, color: '#f43f5e', isBoss: true },
+            carfentanil: { name: '卡芬太尼Boss', hp: 220, speed: 28, reward: 220, radius: 24, color: '#dc2626', isBoss: true }
+        };
+
+        // ============================================================
+        // 6. 全局状态与 DOM 引用
+        // ============================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const waveBanner = document.getElementById('wave-banner');
+        let currentMapIndex = 0;
+        let lastTime = 0;
+        let state = {};
+
+        function updateHUD() {
+            document.getElementById('hud-lives').textContent = `${state.lives} HP`;
+            document.getElementById('hud-money').textContent = Math.floor(state.money);
+            document.getElementById('hud-wave').textContent = state.wave;
+            document.getElementById('hud-destroyed').textContent = formatGrams(state.destroyedGrams);
+            document.getElementById('hud-headshots').textContent = state.headshots;
+            const startBtn = document.getElementById('btn-start-wave');
+            const startText = document.getElementById('btn-start-wave-text');
+            startBtn.disabled = state.waveActive || state.gameOver;
+            startText.textContent = state.waveActive
+                ? `Round ${state.wave} 拦截中...`
+                : `开始 Round ${state.wave + 1} 拦截`;
+            if (state.selectedTower) updateSelectedTowerPanel();
+        }
+
+        function updateSelectedTowerPanel() {
+            const panel = document.getElementById('selected-tower-panel');
+            const t = state.selectedTower;
+            if (!t) {
+                panel.classList.add('hidden');
+                return;
+            }
+            const def = TOWER_DEFS[t.type];
+            panel.classList.remove('hidden');
+            document.getElementById('sel-icon').textContent = def.icon;
+            document.getElementById('sel-name').textContent = def.name;
+            document.getElementById('sel-level').textContent = def.maxLevel
+                ? `等级 ${toRoman(t.level)} (最高 ${toRoman(def.maxLevel)})`
+                : `等级 ${toRoman(t.level)} (无限升级)`;
+            document.getElementById('sel-dmg').textContent = t.type === 'linzexu'
+                ? '怪物血量/2'
+                : formatGrams(t.getDamage() * GRAMS_PER_HP);
+            document.getElementById('sel-range').textContent = Math.round(t.getRange());
+            document.getElementById('sel-rate').textContent = t.type === 'linzexu'
+                ? `${Math.max(5, 10 - (t.level - 1))}s/次`
+                : `${t.getRate().toFixed(2)}/s`;
+            document.getElementById('sel-kills').textContent = formatGrams(t.destroyedGrams);
+            document.getElementById('sel-crit-chance').textContent = `${Math.round(t.getCritChance() * 100)}%`;
+            document.getElementById('sel-crit-mult').textContent = `${def.critMult.toFixed(1)}x`;
+
+            const upgradeBtn = document.getElementById('btn-upgrade');
+            const isMax = def.maxLevel && t.level >= def.maxLevel;
+            if (isMax) {
+                upgradeBtn.disabled = true;
+                upgradeBtn.innerHTML = '已满级';
+            } else {
+                const cost = t.getUpgradeCost();
+                upgradeBtn.disabled = state.money < cost;
+                upgradeBtn.innerHTML = `升级 (<span id="sel-upgrade-cost">${cost}</span>)`;
+            }
+            document.getElementById('sel-sell-val').textContent = t.getSellValue();
+        }
+
+        function renderTowerList() {
+            const list = document.getElementById('tower-list');
+            list.innerHTML = '';
+            Object.values(TOWER_DEFS).forEach(def => {
+                const btn = document.createElement('button');
+                const isSelected = state.selectedBuildType === def.id;
+                btn.className = `tower-card w-full text-left p-2 rounded-xl bg-slate-900/70 flex items-center gap-2 ${isSelected ? 'selected' : ''}`;
+                btn.innerHTML = `
+                    <span class="text-xl shrink-0">${def.icon}</span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-black text-white truncate">${def.name}</span>
+                            <span class="text-[11px] font-bold text-amber-300 shrink-0">${def.cost}</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 truncate">${def.desc}</p>
+                    </div>
+                `;
+                btn.addEventListener('click', () => {
+                    state.selectedBuildType = state.selectedBuildType === def.id ? null : def.id;
+                    state.selectedTower = null;
+                    updateSelectedTowerPanel();
+                    document.getElementById('btn-cancel-build').classList.toggle('hidden', !state.selectedBuildType);
+                    renderTowerList();
+                });
+                list.appendChild(btn);
+            });
+        }
+
+        function generateRoundQueue(roundNum) {
+            const queue = [];
+            const pool = ['cannabis', 'poppy', 'ecstasy'];
+            if (roundNum >= 2) pool.push('ice', 'spice', 'lsd');
+            if (roundNum >= 3) pool.push('magu', 'nitrous');
+            if (roundNum >= 4) pool.push('etomidate', 'etomidate2', 'happywater');
+            if (roundNum >= 5) pool.push('ghb', 'ketamine', 'amphetamine');
+            if (roundNum >= 6) pool.push('tiletamine', 'morphine', 'bathsalts');
+            if (roundNum >= 7) pool.push('heroin', 'cocaine', 'opium');
+            if (roundNum >= 9) pool.push('fentanyl');
+
+            // 每次过一局，毒品数量增加一点点
+            const count = 8 + Math.floor(roundNum * 2.5);
+            const interval = Math.max(0.32, 1.05 - roundNum * 0.03);
+            for (let i = 0; i < count; i++) {
+                const type = pool[Math.floor(Math.random() * pool.length)];
+                queue.push({ type, interval });
+            }
+            if (roundNum % 5 === 0) {
+                const bossType = roundNum % 10 === 0 ? 'carfentanil' : 'boss';
+                queue.push({ type: bossType, interval: 1.5 });
+            }
+            return queue;
+        }
+
+        // ============================================================
+        // 7. 防御塔类（支持无限升级与林则徐限升5次）
+        // ============================================================
+        class Tower {
+            constructor(type, x, y) {
+                this.type = type;
+                this.x = x;
+                this.y = y;
+                this.level = 1;
+                this.invested = TOWER_DEFS[type].cost;
+                this.cooldown = 0;
+                this.pulseAnim = 0;
+                this.destroyedGrams = 0;
+            }
+            getRange() {
+                return TOWER_DEFS[this.type].range + (this.level - 1) * (this.type === 'linzexu' ? 0 : 8);
+            }
+            getDamage() {
+                if (this.type === 'linzexu') return 0;
+                return TOWER_DEFS[this.type].damage * Math.pow(1.22, this.level - 1);
+            }
+            getRate() {
+                if (this.type === 'linzexu') {
+                    return 1 / Math.max(5, 10 - (this.level - 1));
+                }
+                return TOWER_DEFS[this.type].rate * (1 + (this.level - 1) * 0.1);
+            }
+            getCritChance() {
+                if (this.type === 'linzexu') return 0;
+                return Math.min(0.75, TOWER_DEFS[this.type].critChance + (this.level - 1) * 0.02);
+            }
+            getUpgradeCost() {
+                return Math.round(TOWER_DEFS[this.type].cost * Math.pow(1.42, this.level));
+            }
+            getSellValue() {
+                return Math.round(this.invested * 0.7);
+            }
+            upgrade() {
+                const def = TOWER_DEFS[this.type];
+                if (def.maxLevel && this.level >= def.maxLevel) return false;
+                const cost = this.getUpgradeCost();
+                if (state.money < cost) return false;
+                state.money -= cost;
+                this.invested += cost;
+                this.level++;
+                SoundFX.play('build');
+                spawnFloatText(this.x, this.y - 22, `升级 ${toRoman(this.level)}`, '#fbbf24', 13, false);
+                updateHUD();
+                updateSelectedTowerPanel();
+                return true;
+            }
+            update(dt) {
+                const def = TOWER_DEFS[this.type];
+                const range = this.getRange();
+                if (this.cooldown > 0) this.cooldown -= dt;
+                if (this.pulseAnim > 0) this.pulseAnim = Math.max(0, this.pulseAnim - dt * 2.5);
+
+                // 心理辅导站：光环群体减速 + 持续净化
+                if (this.type === 'counsel') {
+                    for (const e of state.enemies) {
+                        if (!e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= range) {
+                            e.slowFactor = Math.min(e.slowFactor, def.slowFactor);
+                            e.slowTimer = Math.max(e.slowTimer, 0.4);
+                        }
+                    }
+                    if (this.cooldown <= 0) {
+                        const targets = state.enemies.filter(e => !e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= range);
+                        if (targets.length > 0) {
+                            this.cooldown = 1 / this.getRate();
+                            this.pulseAnim = 0.8;
+                            for (const e of targets) applyDamage(e, this.getDamage(), this);
+                        }
+                    }
+                    return;
+                }
+
+                // 电磁脉冲塔：全圈范围眩晕 + 电磁伤害
+                if (this.type === 'emp') {
+                    if (this.cooldown <= 0) {
+                        const targets = state.enemies.filter(e => !e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= range);
+                        if (targets.length > 0) {
+                            this.cooldown = 1 / this.getRate();
+                            this.pulseAnim = 1;
+                            SoundFX.play('emp');
+                            for (const e of targets) {
+                                e.stunTimer = Math.max(e.stunTimer, def.stunTime);
+                                applyDamage(e, this.getDamage(), this);
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // 特警驻防营：召唤逆行巡逻特警
+                if (this.type === 'barracks') {
+                    if (this.cooldown <= 0) {
+                        this.cooldown = 1 / this.getRate();
+                        const pathsCount = MAPS[currentMapIndex].paths.length;
+                        const pathIdx = state.nextSoldierForkIdx % pathsCount;
+                        state.nextSoldierForkIdx++;
+                        const maxHits = def.baseHits + (this.level - 1);
+                        const speed = Math.max(14, def.soldierSpeed * Math.pow(0.88, this.level - 1));
+                        state.soldiers.push(new Soldier(this, pathIdx, maxHits, speed));
+                    }
+                    return;
+                }
+
+                // 林则徐·销烟：每 10 秒（每次升级减 1 秒，最多升 5 次）对范围内怪物造成“当前血量 / 2”的伤害
+                if (this.type === 'linzexu') {
+                    if (this.cooldown > 0) return;
+                    const targets = state.enemies.filter(e => !e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= range);
+                    if (targets.length === 0) return;
+                    this.cooldown = Math.max(5, 10 - (this.level - 1));
+                    this.pulseAnim = 1;
+                    SoundFX.play('cannon');
+                    for (const e of targets) {
+                        const halfHpDmg = e.hp / 2;
+                        state.lasers.push({
+                            x1: this.x, y1: this.y, x2: e.x, y2: e.y,
+                            color: '#ef4444', width: 5, life: 0.22
+                        });
+                        applyDamage(e, halfHpDmg, this);
+                        spawnFloatText(e.x, e.y - e.radius - 20, '销烟 血量/2', '#fbbf24', 12, true);
+                        spawnParticles(e.x, e.y, '#ef4444', 10);
+                    }
+                    return;
+                }
+
+                // 常规射击逻辑（科普宣讲塔、缉毒犬哨站、执法拦截炮、销毁激光塔、海关X光塔、巡防无人机）
+                if (this.cooldown > 0) return;
+
+                const inRange = state.enemies
+                    .filter(e => !e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= range)
+                    .sort((a, b) => b.progress - a.progress);
+
+                if (inRange.length === 0) return;
+
+                this.cooldown = 1 / this.getRate();
+                this.pulseAnim = 0.6;
+                const dmg = this.getDamage();
+
+                // 巡防无人机：同时锁定多个目标
+                if (def.multiTarget) {
+                    const targets = inRange.slice(0, def.multiTarget);
+                    SoundFX.play('shoot');
+                    for (const target of targets) {
+                        state.projectiles.push({
+                            x: this.x, y: this.y, tx: target.x, ty: target.y,
+                            target, dmg, speed: 540, color: def.color,
+                            splash: 0, owner: this
+                        });
+                    }
+                    return;
+                }
+
+                const target = inRange[0];
+
+                // 销毁激光塔 / 海关X光塔：瞬发穿透激光
+                if (this.type === 'laser' || this.type === 'xray') {
+                    SoundFX.play('laser');
+                    state.lasers.push({
+                        x1: this.x, y1: this.y, x2: target.x, y2: target.y,
+                        color: def.color, width: this.type === 'xray' ? 5 : 4, life: 0.16
+                    });
+                    applyDamage(target, dmg, this);
+                    return;
+                }
+
+                // 执法拦截炮 / 林则徐：范围溅射炮弹
+                if (def.splash) {
+                    SoundFX.play('cannon');
+                    state.projectiles.push({
+                        x: this.x, y: this.y, tx: target.x, ty: target.y,
+                        target, dmg, speed: this.type === 'linzexu' ? 420 : 380,
+                        color: def.color, splash: def.splash, owner: this
+                    });
+                    return;
+                }
+
+                // 科普宣讲塔 / 缉毒犬哨站：单体追踪弹
+                let finalDmg = dmg;
+                if (def.bonusFast && ENEMY_DEFS[target.type].isFast) {
+                    finalDmg *= def.bonusFast;
+                }
+                SoundFX.play('shoot');
+                state.projectiles.push({
+                    x: this.x, y: this.y, tx: target.x, ty: target.y,
+                    target, dmg: finalDmg, speed: 480,
+                    color: def.color, splash: 0, owner: this
+                });
+            }
+        }
+
+        // 毒品怪物类（1 HP = 10g）
+        class Enemy {
+            constructor(type, pathIdx, roundNum) {
+                const def = ENEMY_DEFS[type];
+                const path = MAPS[currentMapIndex].paths[pathIdx];
+                this.type = type;
+                this.pathIdx = pathIdx;
+                this.path = path;
+                this.waypointIdx = 1;
+                this.x = path[0].x;
+                this.y = path[0].y;
+                // 随 Round 适度缩放血量
+                const hpScale = 1 + Math.max(0, roundNum - 1) * 0.14;
+                this.maxHp = Math.max(1, Math.round(def.hp * hpScale));
+                this.hp = this.maxHp;
+                this.baseSpeed = def.speed;
+                this.reward = def.reward;
+                this.radius = def.radius;
+                this.color = def.color;
+                this.progress = 0;
+                this.slowTimer = 0;
+                this.slowFactor = 1;
+                this.stunTimer = 0;
+                this.hitFlash = 0;
+                this.linzexuTimer = 0;
+                this.damageMult = 1;
+                this.dead = false;
+            }
+            update(dt) {
+                if (this.dead) return;
+                if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
+                if (this.slowTimer > 0) {
+                    this.slowTimer -= dt;
+                    if (this.slowTimer <= 0) this.slowFactor = 1;
+                }
+                if (this.stunTimer > 0) {
+                    this.stunTimer -= dt;
+                    return;
+                }
+
+                const speed = this.baseSpeed * this.slowFactor;
+                let step = speed * dt;
+
+                while (step > 0 && this.waypointIdx < this.path.length) {
+                    const target = this.path[this.waypointIdx];
+                    const dx = target.x - this.x;
+                    const dy = target.y - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist <= step) {
+                        this.x = target.x;
+                        this.y = target.y;
+                        this.progress += dist;
+                        step -= dist;
+                        this.waypointIdx++;
+                    } else {
+                        this.x += (dx / dist) * step;
+                        this.y += (dy / dist) * step;
+                        this.progress += step;
+                        step = 0;
+                    }
+                }
+
+                // 抵达健康家园：每剩余 10g 扣除 1 HP（受林则徐销烟伤害减半影响）
+                if (this.waypointIdx >= this.path.length) {
+                    this.dead = true;
+                    const gramsLeft = Math.max(1, Math.ceil(this.hp * GRAMS_PER_HP));
+                    const hpLoss = Math.max(1, Math.round((gramsLeft / GRAMS_PER_HP) * this.damageMult));
+                    state.lives = Math.max(0, state.lives - hpLoss);
+                    SoundFX.play('hurt');
+                    spawnFloatText(this.x, this.y - 14, `家园 -${hpLoss} HP`, '#f43f5e', 14, true);
+                    updateHUD();
+                    if (state.lives <= 0) endGame();
+                }
+            }
+        }
+
+        // 禁毒特警士兵类（由特警驻防营召唤，沿路径逆向巡逻）
+        class Soldier {
+            constructor(owner, pathIdx, maxHits, speed) {
+                this.owner = owner;
+                this.path = MAPS[currentMapIndex].paths[pathIdx];
+                this.waypointIdx = this.path.length - 2;
+                const end = this.path[this.path.length - 1];
+                this.x = end.x;
+                this.y = end.y;
+                this.maxHits = maxHits;
+                this.hitsLeft = maxHits;
+                this.speed = speed;
+                this.radius = 12;
+                this.dead = false;
+                this.hitCooldown = 0;
+            }
+            update(dt) {
+                if (this.dead) return;
+                if (this.hitCooldown > 0) this.hitCooldown -= dt;
+
+                // 沿着路径从终点逆向走回起点
+                let step = this.speed * dt;
+                while (step > 0 && this.waypointIdx >= 0) {
+                    const target = this.path[this.waypointIdx];
+                    const dx = target.x - this.x;
+                    const dy = target.y - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist <= step) {
+                        this.x = target.x;
+                        this.y = target.y;
+                        step -= dist;
+                        this.waypointIdx--;
+                    } else {
+                        this.x += (dx / dist) * step;
+                        this.y += (dy / dist) * step;
+                        step = 0;
+                    }
+                }
+                if (this.waypointIdx < 0) {
+                    this.dead = true;
+                    return;
+                }
+
+                // 撞击拦截毒品怪物
+                if (this.hitCooldown <= 0) {
+                    for (const e of state.enemies) {
+                        if (!e.dead && Math.hypot(e.x - this.x, e.y - this.y) <= this.radius + e.radius + 4) {
+                            this.hitCooldown = 0.45;
+                            this.hitsLeft--;
+                            e.stunTimer = Math.max(e.stunTimer, 0.55);
+                            applyDamage(e, this.owner.getDamage(), this.owner);
+                            spawnParticles(this.x, this.y, '#60a5fa', 6);
+                            if (this.hitsLeft <= 0) {
+                                this.dead = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 统一伤害计算与爆头暴击、红色扣血飘字
+        function applyDamage(enemy, baseDmg, ownerTower) {
+            if (!enemy || enemy.dead) return;
+            const def = ownerTower ? TOWER_DEFS[ownerTower.type] : null;
+            const critChance = ownerTower ? ownerTower.getCritChance() : 0;
+            const isCrit = Math.random() < critChance;
+            const dmg = isCrit && def ? baseDmg * def.critMult : baseDmg;
+
+            const actualDmg = Math.min(enemy.hp, dmg);
+            enemy.hp -= dmg;
+            enemy.hitFlash = 1;
+
+            const gramsDmg = Math.max(1, Math.round(dmg * GRAMS_PER_HP));
+            const actualGrams = actualDmg * GRAMS_PER_HP;
+            state.destroyedGrams += actualGrams;
+            if (ownerTower) ownerTower.destroyedGrams += actualGrams;
+
+            if (isCrit) {
+                state.headshots++;
+                SoundFX.play('headshot');
+                state.crosshairs.push({ x: enemy.x, y: enemy.y, life: 0.25 });
+                spawnFloatText(enemy.x, enemy.y - enemy.radius - 22, `+×+×${formatGrams(gramsDmg)}×+×+`, 'rainbow', 22, true);
+            } else {
+                // 不带减号的红色扣血克重
+                spawnFloatText(enemy.x + (Math.random() - 0.5) * 14, enemy.y - enemy.radius - 6, `${formatGrams(gramsDmg)}`, '#ef4444', 11, false);
+            }
+
+            if (enemy.hp <= 0) {
+                enemy.dead = true;
+                state.money += enemy.reward;
+                SoundFX.play('kill');
+                spawnParticles(enemy.x, enemy.y, enemy.color, 10);
+                spawnFloatText(enemy.x, enemy.y, `+${enemy.reward}`, '#fbbf24', 11, false);
+                updateHUD();
+                if (state.selectedTower) updateSelectedTowerPanel();
+            }
+        }
+
+        function spawnFloatText(x, y, text, color, size = 12, bold = false) {
+            state.floatTexts.push({
+                x, y, text, color, size, bold,
+                life: bold ? 0.9 : 0.72,
+                vy: bold ? -48 : -36
+            });
+        }
+
+        function spawnParticles(x, y, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 40 + Math.random() * 110;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color,
+                    size: 2 + Math.random() * 3.5,
+                    life: 0.35 + Math.random() * 0.25
+                });
+            }
+        }
+
+        // ============================================================
+        // 11. 无限 Round 生成与流程控制
+        // ============================================================
+        function startNextWave() {
+            if (state.waveActive || state.gameOver) return;
+            SoundFX.init();
+            state.nextWaveTimer = 0;
+            state.wave++;
+            state.waveActive = true;
+            state.spawnQueue = generateRoundQueue(state.wave);
+            state.spawnTimer = 0.1;
+            const isBoss = state.wave % 5 === 0;
+            waveBanner.textContent = isBoss
+                ? `🚨 Round ${state.wave} BOSS 来袭！伪装毒奶茶正在逼近！`
+                : `🚨 Round ${state.wave} 毒品入侵！注意岔路口分流！`;
+            waveBanner.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-red-950/80 border border-red-500/70 text-red-400';
+            updateHUD();
+        }
+
+        function endGame() {
+            state.gameOver = true;
+            const modal = document.getElementById('result-modal');
+            modal.classList.remove('hidden');
+
+            document.getElementById('res-round').textContent = `Round ${state.wave}`;
+            document.getElementById('res-destroyed').textContent = formatGrams(state.destroyedGrams);
+            document.getElementById('res-headshots').textContent = state.headshots;
+
+            let grade = 'B 见习卫士';
+            if (state.wave >= 25) grade = 'SSS 传奇金盾卫士';
+            else if (state.wave >= 15) grade = 'S 优秀防线指挥官';
+            else if (state.wave >= 8) grade = 'A 合格禁毒先锋';
+            document.getElementById('res-grade').textContent = grade;
+        }
+
+        function resetGame(mapIdx = currentMapIndex) {
+            currentMapIndex = mapIdx;
+            state = {
+                lives: 300,
+                money: 120,
+                wave: 0,
+                destroyedGrams: 0,
+                headshots: 0,
+                autoWave: true,
+                nextWaveTimer: 0,
+                speed: 1,
+                paused: false,
+                gameOver: false,
+                waveActive: false,
+                spawnQueue: [],
+                spawnTimer: 0,
+                nextForkIdx: 0,
+                nextSoldierForkIdx: 0,
+                selectedBuildType: null,
+                selectedTower: null,
+                hoverPos: null,
+                towers: [],
+                soldiers: [],
+                enemies: [],
+                projectiles: [],
+                particles: [],
+                floatTexts: [],
+                lasers: [],
+                crosshairs: []
+            };
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('pause-overlay').classList.add('hidden');
+            document.getElementById('btn-speed').textContent = '1x 倍速';
+            document.getElementById('btn-pause').textContent = '暂停';
+            document.getElementById('btn-autowave').textContent = '自动开波: 开';
+            document.getElementById('btn-autowave').className = 'game-btn px-2.5 py-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white border border-emerald-400/50';
+            document.getElementById('btn-cancel-build').classList.add('hidden');
+            waveBanner.textContent = `当前地图「${MAPS[mapIdx].name}」：请先部署防御塔`;
+            waveBanner.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-sky-300';
+
+            [0, 1].forEach(i => {
+                const btn = document.getElementById(`map-btn-${i}`);
+                if (i === mapIdx) {
+                    btn.className = 'game-btn px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white border border-emerald-400/40';
+                } else {
+                    btn.className = 'game-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-200 border border-slate-600';
+                }
+            });
+
+            updateSelectedTowerPanel();
+            renderTowerList();
+            updateHUD();
+        }
+
+        // ============================================================
+        // 12. 主更新循环
+        // ============================================================
+        function update(dt) {
+            if (state.paused || state.gameOver) return;
+            const simDt = dt * state.speed;
+
+            if (state.waveActive) {
+                if (state.spawnQueue.length > 0) {
+                    state.spawnTimer -= simDt;
+                    if (state.spawnTimer <= 0) {
+                        const next = state.spawnQueue.shift();
+                        const pathsCount = MAPS[currentMapIndex].paths.length;
+                        const pathIdx = state.nextForkIdx % pathsCount;
+                        state.nextForkIdx++;
+                        state.enemies.push(new Enemy(next.type, pathIdx, state.wave));
+                        state.spawnTimer = next.interval;
+                    }
+                } else if (state.enemies.length === 0) {
+                    state.waveActive = false;
+                    const waveBonus = 60 + state.wave * 15;
+                    state.money += waveBonus;
+                    spawnFloatText(LOGICAL_W / 2, 70, `Round ${state.wave} 清空！经费 +${waveBonus}`, '#34d399', 16, true);
+                    if (state.autoWave) {
+                        state.nextWaveTimer = 2.0;
+                    } else {
+                        waveBanner.textContent = `✅ Round ${state.wave} 已清空！奖励经费 +${waveBonus}`;
+                        waveBanner.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-emerald-900/60 border border-emerald-500/50 text-emerald-300';
+                    }
+                    updateHUD();
+                }
+            } else if (state.autoWave && state.nextWaveTimer > 0) {
+                state.nextWaveTimer -= dt;
+                waveBanner.textContent = `⏳ Round ${state.wave} 已清空！${Math.max(0, state.nextWaveTimer).toFixed(1)} 秒后自动开始 Round ${state.wave + 1}`;
+                waveBanner.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-amber-900/60 border border-amber-500/60 text-amber-300';
+                if (state.nextWaveTimer <= 0) {
+                    startNextWave();
+                }
+            }
+
+            for (const t of state.towers) t.update(simDt);
+            for (const s of state.soldiers) s.update(simDt);
+            state.soldiers = state.soldiers.filter(s => !s.dead);
+            for (const e of state.enemies) e.update(simDt);
+            state.enemies = state.enemies.filter(e => !e.dead);
+
+            for (let i = state.projectiles.length - 1; i >= 0; i--) {
+                const p = state.projectiles[i];
+                if (p.target && !p.target.dead) {
+                    p.tx = p.target.x;
+                    p.ty = p.target.y;
+                }
+                const dx = p.tx - p.x;
+                const dy = p.ty - p.y;
+                const dist = Math.hypot(dx, dy);
+                const step = p.speed * simDt;
+                if (dist <= step) {
+                    if (p.splash > 0) {
+                        spawnParticles(p.tx, p.ty, p.color, 10);
+                        for (const e of state.enemies) {
+                            if (Math.hypot(e.x - p.tx, e.y - p.ty) <= p.splash) {
+                                applyDamage(e, p.dmg, p.owner);
+                            }
+                        }
+                    } else if (p.target && !p.target.dead) {
+                        applyDamage(p.target, p.dmg, p.owner);
+                    }
+                    state.projectiles.splice(i, 1);
+                } else {
+                    p.x += (dx / dist) * step;
+                    p.y += (dy / dist) * step;
+                }
+            }
+
+            for (let i = state.lasers.length - 1; i >= 0; i--) {
+                state.lasers[i].life -= simDt;
+                if (state.lasers[i].life <= 0) state.lasers.splice(i, 1);
+            }
+            for (let i = state.crosshairs.length - 1; i >= 0; i--) {
+                state.crosshairs[i].life -= simDt;
+                if (state.crosshairs[i].life <= 0) state.crosshairs.splice(i, 1);
+            }
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx * simDt;
+                pt.y += pt.vy * simDt;
+                pt.life -= simDt;
+                if (pt.life <= 0) state.particles.splice(i, 1);
+            }
+            for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatTexts[i];
+                ft.y += ft.vy * simDt;
+                ft.life -= simDt;
+                if (ft.life <= 0) state.floatTexts.splice(i, 1);
+            }
+        }
+
+        // ============================================================
+        // 13. 高清 Canvas 渲染系统（无血量条、渐变克重、罗马数字、8种毒品造型）
+        // ============================================================
+        function render() {
+            const map = MAPS[currentMapIndex];
+            ctx.save();
+
+            ctx.fillStyle = '#183044';
+            ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= LOGICAL_W; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, LOGICAL_H); ctx.stroke();
+            }
+            for (let y = 0; y <= LOGICAL_H; y += 40) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(LOGICAL_W, y); ctx.stroke();
+            }
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const path of map.paths) {
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = map.roadWidth + 10;
+                ctx.beginPath();
+                ctx.moveTo(path[0].x, path[0].y);
+                for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+                ctx.stroke();
+            }
+            for (const path of map.paths) {
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = map.roadWidth;
+                ctx.beginPath();
+                ctx.moveTo(path[0].x, path[0].y);
+                for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([12, 12]);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 2;
+            for (const path of map.paths) {
+                ctx.beginPath();
+                ctx.moveTo(path[0].x, path[0].y);
+                for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            for (const dec of map.decor) {
+                if (dec.type === 'plaza') {
+                    ctx.fillStyle = '#0f293a';
+                    ctx.beginPath();
+                    ctx.arc(dec.x, dec.y, 44, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.fillStyle = '#6ee7b7';
+                    ctx.font = 'bold 12px "Noto Sans SC", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('无毒广场', dec.x, dec.y - 6);
+                    ctx.font = '10px "Noto Sans SC", sans-serif';
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillText('禁毒防线', dec.x, dec.y + 10);
+                } else {
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(dec.x, dec.y, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.55)';
+                    ctx.beginPath();
+                    ctx.arc(dec.x, dec.y, 12, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for (const fork of map.forks) {
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
+                ctx.beginPath();
+                ctx.arc(fork.x, fork.y, 24, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#fde68a';
+                ctx.font = 'bold 11px "Noto Sans SC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('岔口', fork.x, fork.y + 4);
+            }
+
+            // 起点（污染源）
+            ctx.fillStyle = '#e11d48';
+            ctx.beginPath();
+            ctx.arc(map.spawn.x, map.spawn.y, 24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fda4af';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px "Noto Sans SC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('污染源', map.spawn.x, map.spawn.y + 40);
+            ctx.font = '18px sans-serif';
+            ctx.fillText('☣️', map.spawn.x, map.spawn.y + 6);
+
+            // 终点（健康家园）
+            ctx.fillStyle = '#059669';
+            ctx.beginPath();
+            ctx.arc(map.goal.x, map.goal.y, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#6ee7b7';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#a7f3d0';
+            ctx.font = 'bold 12px "Noto Sans SC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('健康家园', map.goal.x, map.goal.y + 42);
+            ctx.font = '18px sans-serif';
+            ctx.fillText('🛡️', map.goal.x, map.goal.y + 6);
+
+            if (state.selectedTower) {
+                const st = state.selectedTower;
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(st.x, st.y, st.getRange(), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // 光环动画（辅导站、电磁脉冲塔 & 林则徐）
+            for (const t of state.towers) {
+                if (t.type === 'counsel' || t.type === 'emp' || t.type === 'linzexu') {
+                    const rgb = t.type === 'counsel' ? '167, 139, 250' : (t.type === 'emp' ? '251, 146, 60' : '239, 68, 68');
+                    ctx.fillStyle = `rgba(${rgb}, ${0.06 + t.pulseAnim * 0.18})`;
+                    ctx.strokeStyle = `rgba(${rgb}, ${0.28 + t.pulseAnim * 0.5})`;
+                    ctx.lineWidth = (t.type === 'emp' || t.type === 'linzexu') && t.pulseAnim > 0 ? 3 : 1.5;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.getRange(), 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            }
+
+            // 绘制防御塔 + 正下方罗马数字等级徽章
+            for (const t of state.towers) {
+                const def = TOWER_DEFS[t.type];
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, 21, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = def.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(def.icon, t.x, t.y + 1);
+
+                // 正下方罗马数字等级
+                const roman = toRoman(t.level);
+                ctx.font = '900 11px "Times New Roman", serif';
+                const rw = Math.max(20, ctx.measureText(roman).width + 8);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+                ctx.beginPath();
+                ctx.roundRect(t.x - rw / 2, t.y + 17, rw, 14, 4);
+                ctx.fill();
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+                ctx.fillStyle = '#fde047';
+                ctx.fillText(roman, t.x, t.y + 24.5);
+            }
+
+            // 绘制禁毒特警士兵 + 正上方罗马数字剩余抗伤次数
+            for (const s of state.soldiers) {
+                ctx.save();
+                ctx.translate(s.x, s.y);
+
+                ctx.fillStyle = '#1d4ed8';
+                ctx.beginPath();
+                ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#93c5fd';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                ctx.font = '13px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('👮', 0, 1);
+
+                // 正上方以罗马数字显示剩余可抗次数
+                const hitRoman = toRoman(Math.max(1, s.hitsLeft));
+                ctx.font = '900 12px "Times New Roman", serif';
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
+                ctx.lineWidth = 3.5;
+                ctx.strokeText(hitRoman, 0, -s.radius - 9);
+                ctx.fillStyle = '#60a5fa';
+                ctx.fillText(hitRoman, 0, -s.radius - 9);
+
+                ctx.restore();
+            }
+
+            // 绘制 8 种毒品怪物（无血量条，头顶绿色→红色渐变数字质量）
+            for (const e of state.enemies) {
+                const def = ENEMY_DEFS[e.type];
+                ctx.save();
+                ctx.translate(e.x, e.y);
+
+                if (e.stunTimer > 0) {
+                    ctx.strokeStyle = '#fb923c';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (e.slowTimer > 0) {
+                    ctx.strokeStyle = '#a78bfa';
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius + 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // 标志性毒品外形绘制
+                ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+                if (e.type === 'ice' || e.type === 'bathsalts') {
+                    // 菱形晶体
+                    ctx.beginPath();
+                    ctx.moveTo(0, -e.radius); ctx.lineTo(e.radius, 0);
+                    ctx.lineTo(0, e.radius); ctx.lineTo(-e.radius, 0);
+                    ctx.closePath(); ctx.fill(); ctx.stroke();
+                } else if (e.type === 'cannabis' || e.type === 'heroin' || e.type === 'ketamine' || e.type === 'cocaine' || e.type === 'lsd') {
+                    // 包装袋/砖块/邮票
+                    ctx.beginPath();
+                    ctx.roundRect(-e.radius, -e.radius * 0.85, e.radius * 2, e.radius * 1.7, 4);
+                    ctx.fill(); ctx.stroke();
+                } else if (e.type === 'etomidate' || e.type === 'etomidate2' || e.type === 'nitrous' || e.type === 'morphine' || e.type === 'spice') {
+                    // 烟弹/气罐/针剂柱形
+                    ctx.beginPath();
+                    ctx.roundRect(-e.radius * 0.58, -e.radius, e.radius * 1.16, e.radius * 2, 5);
+                    ctx.fill(); ctx.stroke();
+                } else if (e.type === 'fentanyl' || e.type === 'happywater' || e.type === 'ghb' || e.type === 'carfentanil') {
+                    // 药瓶/毒水瓶
+                    ctx.beginPath();
+                    ctx.roundRect(-e.radius * 0.68, -e.radius * 0.7, e.radius * 1.36, e.radius * 1.7, 4);
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(-e.radius * 0.45, -e.radius, e.radius * 0.9, 5);
+                } else if (e.type === 'opium') {
+                    // 鸦片坦克重甲块
+                    ctx.beginPath();
+                    ctx.roundRect(-e.radius, -e.radius * 0.8, e.radius * 2, e.radius * 1.6, 5);
+                    ctx.fill(); ctx.stroke();
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-e.radius * 0.7, -e.radius * 0.5, e.radius * 1.4, e.radius);
+                } else if (e.type === 'boss') {
+                    // 伪装毒奶茶杯
+                    ctx.beginPath();
+                    ctx.moveTo(-e.radius * 0.75, -e.radius * 0.65);
+                    ctx.lineTo(e.radius * 0.75, -e.radius * 0.65);
+                    ctx.lineTo(e.radius * 0.55, e.radius * 0.95);
+                    ctx.lineTo(-e.radius * 0.55, e.radius * 0.95);
+                    ctx.closePath(); ctx.fill(); ctx.stroke();
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(4, -e.radius * 0.65); ctx.lineTo(8, -e.radius - 4); ctx.stroke();
+                } else {
+                    // 摇头丸/罂粟果/麻古/安非他命/替来他明圆片
+                    ctx.beginPath(); ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+                    ctx.fill(); ctx.stroke();
+                }
+
+                // 内部文字标签
+                ctx.fillStyle = '#0f172a';
+                ctx.font = `bold ${def.isBoss ? 11 : 10}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const symbolMap = {
+                    cannabis: '麻', poppy: '罂', ecstasy: '丸', ice: '冰', spice: '枝',
+                    lsd: 'LSD', magu: '麻古', nitrous: '笑', etomidate: '烟', etomidate2: '米指', happywater: '水',
+                    ghb: 'GHB', ketamine: 'K', amphetamine: '安', tiletamine: '替', morphine: '吗',
+                    bathsalts: '盐', heroin: '海', cocaine: '可', fentanyl: '芬', opium: '鸦',
+                    boss: '毒茶', carfentanil: '卡芬'
+                };
+                ctx.fillText(symbolMap[e.type] || '毒', 0, 1);
+
+                // 完全删除血量条：正上方仅显示绿→红渐变数字质量
+                const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+                const gramsLeft = Math.max(1, Math.ceil(e.hp * GRAMS_PER_HP));
+                const label = formatGrams(gramsLeft);
+                ctx.font = `900 ${def.isBoss ? 13 : 12}px "Noto Sans SC", sans-serif`;
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.96)';
+                ctx.lineWidth = 3.5;
+                ctx.strokeText(label, 0, -e.radius - 10);
+                ctx.fillStyle = getHpGradientColor(ratio);
+                ctx.fillText(label, 0, -e.radius - 10);
+
+                ctx.restore();
+            }
+
+            // 激光特效
+            for (const l of state.lasers) {
+                ctx.strokeStyle = l.color;
+                ctx.lineWidth = (l.width || 4) * (l.life / 0.16);
+                ctx.beginPath();
+                ctx.moveTo(l.x1, l.y1);
+                ctx.lineTo(l.x2, l.y2);
+                ctx.stroke();
+            }
+
+            // 爆头十字准星特效
+            for (const ch of state.crosshairs) {
+                ctx.save();
+                ctx.translate(ch.x, ch.y);
+                ctx.globalAlpha = Math.max(0, ch.life / 0.25);
+                ctx.strokeStyle = '#ff2e4c';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, 16, 0, Math.PI * 2);
+                ctx.moveTo(-22, 0); ctx.lineTo(-10, 0);
+                ctx.moveTo(10, 0); ctx.lineTo(22, 0);
+                ctx.moveTo(0, -22); ctx.lineTo(0, -10);
+                ctx.moveTo(0, 10); ctx.lineTo(0, 22);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            for (const p of state.projectiles) {
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.splash > 0 ? 6 : 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (const pt of state.particles) {
+                ctx.globalAlpha = Math.max(0, pt.life * 1.6);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            if (state.selectedBuildType && state.hoverPos) {
+                const { x, y } = state.hoverPos;
+                const def = TOWER_DEFS[state.selectedBuildType];
+                const valid = canPlaceTowerAt(x, y) && state.money >= def.cost;
+                ctx.fillStyle = valid ? 'rgba(16, 185, 129, 0.18)' : 'rgba(244, 63, 94, 0.2)';
+                ctx.strokeStyle = valid ? '#10b981' : '#f43f5e';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, def.range, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = '22px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(def.icon, x, y);
+            }
+
+            for (const ft of state.floatTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life / 0.8);
+                ctx.font = `${ft.bold ? '900' : 'bold'} ${ft.size}px "Noto Sans SC", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
+                ctx.lineWidth = ft.bold ? 5 : 3;
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                if (ft.color === 'rainbow') {
+                    const hue = (performance.now() * 0.45 + ft.x * 2) % 360;
+                    const grad = ctx.createLinearGradient(ft.x - 50, ft.y, ft.x + 50, ft.y);
+                    grad.addColorStop(0, `hsl(${hue}, 100%, 60%)`);
+                    grad.addColorStop(0.5, `hsl(${(hue + 90) % 360}, 100%, 65%)`);
+                    grad.addColorStop(1, `hsl(${(hue + 180) % 360}, 100%, 60%)`);
+                    ctx.fillStyle = grad;
+                } else {
+                    ctx.fillStyle = ft.color;
+                }
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        // ============================================================
+        // 14. 坐标适配与交互事件监听
+        // ============================================================
+        function distToSegment(px, py, x1, y1, x2, y2) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const lenSq = dx * dx + dy * dy;
+            if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+            let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+        }
+
+        function canPlaceTowerAt(x, y) {
+            const map = MAPS[currentMapIndex];
+            // 边界留白检查
+            if (x < 28 || x > LOGICAL_W - 28 || y < 28 || y > LOGICAL_H - 28) return false;
+            // 不能压在起点/终点上
+            if (Math.hypot(x - map.spawn.x, y - map.spawn.y) < 46) return false;
+            if (Math.hypot(x - map.goal.x, y - map.goal.y) < 48) return false;
+            // 不能压在道路上
+            const minRoadDist = map.roadWidth / 2 + 22;
+            for (const path of map.paths) {
+                for (let i = 0; i < path.length - 1; i++) {
+                    const p1 = path[i];
+                    const p2 = path[i + 1];
+                    if (distToSegment(x, y, p1.x, p1.y, p2.x, p2.y) < minRoadDist) {
+                        return false;
+                    }
+                }
+            }
+            // 不能与已有防御塔重叠
+            for (const t of state.towers) {
+                if (Math.hypot(x - t.x, y - t.y) < 42) return false;
+            }
+            return true;
+        }
+
+        function getCanvasPoint(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (clientX - rect.left) * (LOGICAL_W / rect.width),
+                y: (clientY - rect.top) * (LOGICAL_H / rect.height)
+            };
+        }
+
+        canvas.addEventListener('mousemove', e => {
+            state.hoverPos = getCanvasPoint(e.clientX, e.clientY);
+        });
+        canvas.addEventListener('mouseleave', () => {
+            state.hoverPos = null;
+        });
+
+        canvas.addEventListener('click', e => {
+            SoundFX.init();
+            const pos = getCanvasPoint(e.clientX, e.clientY);
+
+            if (state.selectedBuildType) {
+                const def = TOWER_DEFS[state.selectedBuildType];
+                if (state.money < def.cost) {
+                    spawnFloatText(pos.x, pos.y, '经费不足！', '#f43f5e', 13);
+                    return;
+                }
+                if (canPlaceTowerAt(pos.x, pos.y)) {
+                    state.money -= def.cost;
+                    const t = new Tower(def.id, pos.x, pos.y);
+                    state.towers.push(t);
+                    SoundFX.play('build');
+                    spawnParticles(pos.x, pos.y, def.color, 10);
+                    state.selectedTower = t;
+                    updateSelectedTowerPanel();
+                    updateHUD();
+                } else {
+                    spawnFloatText(pos.x, pos.y, '不可建造在道路或重叠处', '#fda4af', 12);
+                }
+                return;
+            }
+
+            // 选中已建造的防御塔
+            let found = null;
+            for (const t of state.towers) {
+                if (Math.hypot(t.x - pos.x, t.y - pos.y) <= 26) {
+                    found = t;
+                    break;
+                }
+            }
+            state.selectedTower = found;
+            updateSelectedTowerPanel();
+        });
+
+        // 按钮绑定
+        document.getElementById('btn-start-wave').addEventListener('click', startNextWave);
+        document.getElementById('btn-cancel-build').addEventListener('click', () => {
+            state.selectedBuildType = null;
+            document.getElementById('btn-cancel-build').classList.add('hidden');
+            renderTowerList();
+        });
+        document.getElementById('btn-upgrade').addEventListener('click', () => {
+            if (state.selectedTower) state.selectedTower.upgrade();
+        });
+        document.getElementById('btn-sell').addEventListener('click', () => {
+            if (!state.selectedTower) return;
+            const t = state.selectedTower;
+            state.money += t.getSellValue();
+            spawnFloatText(t.x, t.y, `回收 +${t.getSellValue()}`, '#fbbf24', 12);
+            state.towers = state.towers.filter(item => item !== t);
+            state.selectedTower = null;
+            updateSelectedTowerPanel();
+            updateHUD();
+        });
+        document.getElementById('sel-close').addEventListener('click', () => {
+            state.selectedTower = null;
+            updateSelectedTowerPanel();
+        });
+
+        document.getElementById('btn-speed').addEventListener('click', () => {
+            state.speed = state.speed === 1 ? 2 : (state.speed === 2 ? 3 : 1);
+            document.getElementById('btn-speed').textContent = `${state.speed}x 倍速`;
+        });
+        document.getElementById('btn-autowave').addEventListener('click', () => {
+            state.autoWave = !state.autoWave;
+            document.getElementById('btn-autowave').textContent = `自动开波: ${state.autoWave ? '开' : '关'}`;
+            document.getElementById('btn-autowave').className = state.autoWave
+                ? 'game-btn px-2.5 py-1.5 rounded-xl bg-emerald-600 text-xs font-bold text-white border border-emerald-400/50'
+                : 'game-btn px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-300 border border-slate-600';
+            if (!state.autoWave) {
+                state.nextWaveTimer = 0;
+            } else if (!state.waveActive && !state.gameOver && state.wave > 0) {
+                state.nextWaveTimer = 2.0;
+            }
+        });
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            state.paused = !state.paused;
+            document.getElementById('btn-pause').textContent = state.paused ? '继续' : '暂停';
+            document.getElementById('pause-overlay').classList.toggle('hidden', !state.paused);
+        });
+        document.getElementById('btn-resume-overlay').addEventListener('click', () => {
+            state.paused = false;
+            document.getElementById('btn-pause').textContent = '暂停';
+            document.getElementById('pause-overlay').classList.add('hidden');
+        });
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            SoundFX.enabled = !SoundFX.enabled;
+            document.getElementById('btn-sound').textContent = SoundFX.enabled ? '🔊 音效' : '🔇 静音';
+        });
+
+        document.getElementById('map-btn-0').addEventListener('click', () => resetGame(0));
+        document.getElementById('map-btn-1').addEventListener('click', () => resetGame(1));
+        document.getElementById('btn-replay').addEventListener('click', () => resetGame(currentMapIndex));
+        document.getElementById('btn-switch-map-res').addEventListener('click', () => resetGame((currentMapIndex + 1) % MAPS.length));
+
+        // 帮助弹窗
+        const helpModal = document.getElementById('help-modal');
+        document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('help-close').addEventListener('click', () => helpModal.classList.add('hidden'));
+        document.getElementById('help-ok').addEventListener('click', () => helpModal.classList.add('hidden'));
+
+        // 启动与循环
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = LOGICAL_W * dpr;
+            canvas.height = LOGICAL_H * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function gameLoop(ts) {
+            if (!lastTime) lastTime = ts;
+            const dt = Math.min((ts - lastTime) / 1000, 0.05);
+            lastTime = ts;
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            resizeCanvas();
+            resetGame(0);
+            requestAnimationFrame(gameLoop);
+        };
+    })();
+    </script>
+</body>
 </html>
